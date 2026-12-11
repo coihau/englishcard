@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>English Card – Từ vựng A2</title>
+  <meta name="description" content="Học 1000 từ vựng tiếng Anh A1–A2 bằng thẻ ghi nhớ, chạy offline, lưu tiến độ trên máy.">
+  <meta name="theme-color" content="#4f46e5">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="English Card">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="title">English Card</h1>
+    <span id="streak" class="streak" title="Chuỗi ngày học liên tiếp"></span>
+  </header>
+
+  <main id="view" class="view" tabindex="-1"></main>
+
+  <nav class="tabbar" aria-label="Điều hướng">
+    <button data-tab="home" class="active"><span class="ti">🏠</span><span>Hôm nay</span></button>
+    <button data-tab="words"><span class="ti">📖</span><span>Từ vựng</span></button>
+    <button data-tab="practice"><span class="ti">🎯</span><span>Luyện tập</span></button>
+    <button data-tab="wrong"><span class="ti">❗</span><span>Từ sai<b id="wrongBadge" class="badge" hidden></b></span></button>
+    <button data-tab="settings"><span class="ti">⚙️</span><span>Cài đặt</span></button>
+  </nav>
+
+  <!-- Màn hình học toàn màn hình -->
+  <section id="session" class="session" hidden aria-modal="true" role="dialog"></section>
+
+  <!-- Hộp thoại -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true">
+      <div id="modalBody"></div>
+      <div id="modalActions" class="modal-actions"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/words.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
