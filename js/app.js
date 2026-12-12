@@ -38,7 +38,8 @@
         accent: "en-US",
         front: "en",          // mặt trước thẻ: "en" hoặc "vi"
         topics: [],           // rỗng = tất cả chủ đề
-        quizSize: 10
+        quizSize: 10,
+        writeNew: true        // học từ mới: gõ lại từ sau mỗi thẻ
       },
       progress: {},           // id -> {box, due, seen, right, wrong, last}
       wrong: {},              // id -> {count, last, fix}
@@ -316,7 +317,7 @@
         if (a === "review") startCards(dueIds(), "Ôn tập");
         else if (a === "learn") {
           const n = newLeftToday() || 5;   // vượt chỉ tiêu: thêm 5 từ
-          startCards(newIds(n), "Học từ mới");
+          startCards(newIds(n), "Học từ mới", { write: S.settings.writeNew !== false });
         } else if (a === "wrong") startQuiz(wrongIds(), "Ôn từ sai", { mixType: true });
         else if (a === "quiz") startQuiz(learnedIds(), "Trắc nghiệm nhanh", { size: S.settings.quizSize });
       });
@@ -575,6 +576,7 @@
     const total = queue.length;
     let done = 0, right = 0, wrongN = 0;
     const missed = {};
+    const written = {};
     openSession();
     next();
 
@@ -627,6 +629,15 @@
       $("#bYes").addEventListener("click", function () { answer(true); });
 
       function answer(ok) {
+        // Học từ mới: bắt buộc viết lại từ một lần trước khi sang thẻ tiếp theo
+        if (opts.write && !written[id]) {
+          written[id] = true;
+          writeStep(w, title, done, total, function (wOk) { finalize(ok && wOk); });
+          return;
+        }
+        finalize(ok);
+      }
+      function finalize(ok) {
         queue.shift();
         if (ok) {
           if (!missed[id]) right++;
@@ -658,6 +669,57 @@
       const fq = $("#fQuiz");
       if (fq) fq.addEventListener("click", function () { startQuiz(Object.keys(missed), "Ôn từ vừa sai", { mixType: true }); });
     }
+  }
+
+  // Bước viết: nhìn nghĩa, nghe, gõ lại từ. Sai thì phải chép lại đúng mới được đi tiếp.
+  function writeStep(w, title, done, total, cb) {
+    const answers = acceptable(w.en);
+    sess.innerHTML = sessionHead(title, done, total) +
+      '<div class="s-body"><div class="q-prompt"><div class="sub" style="margin-bottom:8px">✍️ Viết lại từ vừa học</div>' +
+      '<div class="meaning">' + esc(w.vi) + '</div>' +
+      '<div class="sub">' + esc(w.pos) + ' · ' + esc(w.ipa) + ' · ' + w.en.length + ' ký tự</div>' +
+      '<button class="icon-btn" id="wSay" style="margin-top:10px">🔊</button></div>' +
+      '<form id="wf" autocomplete="off"><input class="type-input" id="wi" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Gõ từ tiếng Anh…"></form>' +
+      '<div class="feedback" id="wfb"></div></div>' +
+      '<div class="s-foot grid2"><button class="btn plain" id="wHint">💡 Gợi ý</button><button class="btn" id="wCheck">Kiểm tra</button></div>';
+    bindClose();
+    const input = $("#wi");
+    setTimeout(function () { input.focus(); }, 250);
+    $("#wSay").addEventListener("click", function () { speak(w.en); });
+    let firstOk = null, usedHint = false, hints = 0, finished = false;
+    $("#wHint").addEventListener("click", function () {
+      if (finished) return;
+      usedHint = true;
+      hints = Math.min(w.en.length, hints + 1);
+      input.value = w.en.slice(0, hints);
+      input.focus();
+    });
+    function check(e) {
+      if (e) e.preventDefault();
+      if (finished) { cb(firstOk && !usedHint); return; }
+      const val = norm(input.value);
+      if (!val) { input.focus(); return; }
+      const ok = answers.indexOf(val) >= 0;
+      if (firstOk === null) firstOk = ok;
+      input.classList.remove("correct", "wrong");
+      input.classList.add(ok ? "correct" : "wrong");
+      speak(w.en);
+      if (ok) {
+        finished = true;
+        input.readOnly = true;
+        $("#wfb").innerHTML = firstOk && !usedHint ? '<b style="color:var(--good)">Chính xác!</b>' :
+          '<b style="color:var(--good)">Đúng rồi!</b><div class="muted small">Từ này sẽ được ghi vào sổ từ sai để luyện thêm.</div>';
+        $("#wCheck").textContent = "Tiếp tục →";
+        $("#wHint").disabled = true;
+      } else {
+        vibrate(40);
+        $("#wfb").innerHTML = '<b style="color:var(--bad)">Chưa đúng. Đáp án: ' + esc(w.en) + '</b><div class="muted small">Hãy gõ lại cho đúng để ghi nhớ.</div>';
+        input.value = "";
+        setTimeout(function () { input.focus(); }, 50);
+      }
+    }
+    $("#wf").addEventListener("submit", check);
+    $("#wCheck").addEventListener("click", check);
   }
 
   // Vuốt thẻ: chạm = lật, kéo ngang = trả lời
@@ -862,6 +924,7 @@
         '<div class="setting"><label for="sFront">Mặt trước thẻ</label><select id="sFront">' +
           '<option value="en"' + (st.front === "en" ? " selected" : "") + '>Tiếng Anh</option>' +
           '<option value="vi"' + (st.front === "vi" ? " selected" : "") + '>Tiếng Việt</option></select></div>' +
+        '<div class="setting"><label for="sWrite">Viết lại từ khi học từ mới</label><span class="switch"><input type="checkbox" id="sWrite"' + (st.writeNew !== false ? " checked" : "") + '><span></span></span></div>' +
         '<div class="setting"><label for="sAuto">Tự động phát âm</label><span class="switch"><input type="checkbox" id="sAuto"' + (st.autoSpeak ? " checked" : "") + '><span></span></span></div>' +
         '<div class="setting"><label for="sAccent">Giọng đọc</label><select id="sAccent">' +
           '<option value="en-US"' + (st.accent === "en-US" ? " selected" : "") + '>Anh – Mỹ</option>' +
@@ -893,6 +956,7 @@
 
     $("#sNew").addEventListener("change", function (e) { st.dailyNew = Number(e.target.value); save(); });
     $("#sFront").addEventListener("change", function (e) { st.front = e.target.value; save(); });
+    $("#sWrite").addEventListener("change", function (e) { st.writeNew = e.target.checked; save(); });
     $("#sAuto").addEventListener("change", function (e) { st.autoSpeak = e.target.checked; save(); });
     $("#sAccent").addEventListener("change", function (e) { st.accent = e.target.value; save(); speak("Hello, how are you?"); });
     $("#sRate").addEventListener("change", function (e) { st.rate = Number(e.target.value); save(); speak("Hello, how are you?"); });

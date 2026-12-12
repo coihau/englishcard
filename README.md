@@ -3,7 +3,7 @@
 Ứng dụng thẻ từ vựng chạy hoàn toàn trên trình duyệt (web tĩnh, không cần máy chủ), tối ưu cho iPhone và iPad.
 
 - **1000 từ** trong 19 chủ đề, lấy từ tài liệu “Tổng hợp 1000 từ vựng tiếng Anh A1 A2”, có phiên âm, nghĩa tiếng Việt, câu ví dụ và bản dịch.
-- **Học thẻ** lật/vuốt với lặp lại ngắt quãng (6 hộp Leitner: 1, 2, 4, 7, 15, 30 ngày).
+- **Học thẻ** lật/vuốt, học từ mới có bước **viết lại từ** sau mỗi thẻ, với lặp lại ngắt quãng (6 hộp Leitner: 1, 2, 4, 7, 15, 30 ngày).
 - **Luyện tập**: trắc nghiệm Anh → Việt, Việt → Anh, nghe chọn nghĩa, gõ từ.
 - **Sổ từ sai**: tự ghi lại từ trả lời sai; từ đúng 2 lần liên tiếp được đánh dấu, chỉ xóa khỏi sổ khi bạn đồng ý.
 - **Phát âm** bằng giọng đọc có sẵn của iOS (Anh–Mỹ / Anh–Anh).
