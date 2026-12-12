@@ -196,6 +196,23 @@
   function newIds(limit) {
     return poolIds().filter(function (id) { return !prog(id) || !prog(id).box; }).slice(0, limit);
   }
+  function readyIds(ids) {
+    return (ids || wrongIds()).filter(function (id) { return S.wrong[id] && (S.wrong[id].fix || 0) >= 2; });
+  }
+  // Hỏi trước khi xóa các từ đã trả lời đúng 2 lần liên tiếp khỏi sổ từ sai
+  function confirmRemoveReady(ids, after) {
+    const ready = readyIds(ids);
+    if (!ready.length) { toast("Chưa có từ nào đúng 2 lần liên tiếp"); return; }
+    modal("<h3>Xóa " + ready.length + " từ khỏi sổ từ sai?</h3><p class='muted small'>Các từ này đã được trả lời đúng 2 lần liên tiếp:</p><p>" +
+      ready.map(function (id) { return "<b>" + esc(BY_ID[id].en) + "</b> – " + esc(BY_ID[id].vi); }).join("<br>") + "</p>", [
+      { label: "Đồng ý xóa " + ready.length + " từ", cls: "good", fn: function () {
+        ready.forEach(function (id) { delete S.wrong[id]; });
+        save(); render(); toast("Đã xóa " + ready.length + " từ khỏi sổ từ sai");
+        if (after) after();
+      } },
+      { label: "Giữ lại trong sổ", cls: "plain" }
+    ]);
+  }
   function wrongIds() {
     return Object.keys(S.wrong).filter(function (id) { return BY_ID[id]; })
       .sort(function (a, b) { return S.wrong[b].last - S.wrong[a].last; });
@@ -222,7 +239,7 @@
       const w = S.wrong[id];
       if (w) {
         w.fix = (w.fix || 0) + 1;
-        if (w.fix >= 2) delete S.wrong[id];   // đúng 2 lần liên tiếp thì rời sổ từ sai
+        // Đúng 2 lần liên tiếp: chỉ gợi ý xóa, người học phải tự đồng ý
       }
     } else {
       p.wrong++;
@@ -286,7 +303,7 @@
         actionBtn("review", "🔁", "Ôn tập đến hạn", due ? "Các từ cần nhắc lại hôm nay" : "Không có từ đến hạn 🎉", due, !due, true) +
         actionBtn("learn", "✨", "Học từ mới", nNew ? "Hôm nay còn " + left + " từ mới" + (sel ? " · " + sel + " chủ đề" : "") :
           (avail ? "Đã đủ chỉ tiêu hôm nay · bấm để học thêm" : "Đã học hết chủ đề đã chọn"), nNew || "+", !avail, !due) +
-        actionBtn("wrong", "❗", "Ôn từ sai", wr ? "Trả lời đúng 2 lần để xóa khỏi sổ" : "Chưa có từ sai", wr, !wr) +
+        actionBtn("wrong", "❗", "Ôn từ sai", wr ? (readyIds().length ? readyIds().length + " từ đã đúng 2 lần, chờ bạn xác nhận xóa" : "Luyện lại các từ đã trả lời sai") : "Chưa có từ sai", wr, !wr) +
         actionBtn("quiz", "🎯", "Trắc nghiệm nhanh", "10 câu từ các từ đã học", "", learned < 4) +
       '</div>' +
       '<h2>Chủ đề đang học</h2>' +
@@ -420,8 +437,8 @@
     const actions = [];
     if (st !== "known") actions.push({ label: "✅ Đánh dấu đã thuộc", cls: "good", fn: function () { markKnown(id); } });
     if (st !== "wrong") actions.push({ label: "❗ Thêm vào sổ từ sai", cls: "ghost", fn: function () { addWrong(id); } });
-    else actions.push({ label: "Xóa khỏi sổ từ sai", cls: "ghost", fn: function () { delete S.wrong[id]; save(); render(); } });
-    if (p) actions.push({ label: "↺ Học lại từ đầu", cls: "plain", fn: function () { delete S.progress[id]; delete S.wrong[id]; save(); render(); } });
+    else actions.push({ label: "Xóa khỏi sổ từ sai", cls: "ghost", fn: function () { delete S.wrong[id]; save(); render(); toast("Đã xóa khỏi sổ từ sai"); } });
+    if (p) actions.push({ label: "↺ Học lại từ đầu", cls: "plain", fn: function () { delete S.progress[id]; save(); render(); } });
     actions.push({ label: "Đóng", cls: "plain" });
     modal(html, actions);
     $("#dSay").addEventListener("click", function () { speak(w.en); });
@@ -442,8 +459,7 @@
     p.box = MASTER_BOX;
     p.due = startOfDay(now) + INTERVALS[MASTER_BOX] * DAY;
     p.last = now;
-    delete S.wrong[id];
-    save(); render(); toast("Đã đánh dấu thuộc từ “" + BY_ID[id].en + "”");
+    save(); render(); toast("Đã đánh dấu thuộc từ “" + BY_ID[id].en + "”" + (S.wrong[id] ? " (vẫn giữ trong sổ từ sai)" : ""));
   }
   function addWrong(id) {
     S.wrong[id] = { count: (S.wrong[id] && S.wrong[id].count) || 1, last: Date.now(), fix: 0 };
@@ -507,16 +523,20 @@
     $("#title").textContent = "Sổ từ sai";
     const ids = wrongIds();
     $("#view").innerHTML = ids.length ?
-      '<p class="muted small" style="margin:4px 2px 12px">Từ bạn trả lời sai sẽ nằm ở đây. Trả lời đúng 2 lần liên tiếp thì từ tự rời sổ.</p>' +
+      '<p class="muted small" style="margin:4px 2px 12px">Từ bạn trả lời sai sẽ nằm ở đây. Từ chỉ được xóa khỏi sổ khi bạn đồng ý. Từ đã trả lời đúng 2 lần liên tiếp được đánh dấu ✅ để bạn xem xét.</p>' +
+      (readyIds().length ? '<div class="card-box row between" style="background:var(--good-soft)"><span><b>' + readyIds().length + ' từ</b> đã đúng 2 lần liên tiếp</span>' +
+        '<button class="btn good" id="wready" style="min-height:40px">Xem &amp; xóa</button></div>' : '') +
       '<div class="grid2"><button class="btn" id="wq">🎯 Trắc nghiệm</button><button class="btn ghost" id="wc">🃏 Lật thẻ</button></div>' +
       '<div class="wlist">' + ids.map(function (id) {
         const w = BY_ID[id]; const r = S.wrong[id];
         return '<button class="witem" data-id="' + id + '"><span class="dot wrong"></span><span class="w"><b>' + esc(w.en) + '</b><span class="pos">' + esc(w.pos) + '</span>' +
-          '<span class="vi">' + esc(w.vi) + '</span></span><span class="muted small">sai ' + r.count + '×</span></button>';
+          '<span class="vi">' + esc(w.vi) + '</span></span><span class="muted small">' + ((r.fix || 0) >= 2 ? '✅ ' : '') + 'sai ' + r.count + '×</span></button>';
       }).join("") + '</div>' +
       '<div class="more"><button class="btn plain" id="wclear">Xóa toàn bộ sổ từ sai</button></div>'
       : '<div class="card-box done" style="margin-top:30px"><div class="big">🎉</div><h3>Chưa có từ sai</h3><p class="muted">Khi trả lời sai trong lúc học hoặc luyện tập, từ đó sẽ được ghi lại ở đây để ôn riêng.</p></div>';
     if (!ids.length) return;
+    const wr = $("#wready");
+    if (wr) wr.addEventListener("click", function () { confirmRemoveReady(); });
     $("#wq").addEventListener("click", function () { startQuiz(wrongIds(), "Ôn từ sai", { mixType: true }); });
     $("#wc").addEventListener("click", function () { startCards(wrongIds(), "Ôn từ sai", { practice: true }); });
     $("#wclear").addEventListener("click", function () {
@@ -629,9 +649,12 @@
         (wrongN ? '<p class="small muted">Các từ chưa nhớ đã được thêm vào <b>Sổ từ sai</b> và sẽ quay lại vào ngày mai.</p>' : '') +
         '</div><div class="s-foot stack">' +
         (wrongN ? '<button class="btn" id="fQuiz">🎯 Trắc nghiệm lại từ vừa sai</button>' : '') +
+        (readyIds(ids).length ? '<button class="btn good" id="fReady">✅ Xóa ' + readyIds(ids).length + ' từ đã đúng 2 lần khỏi sổ từ sai…</button>' : '') +
         '<button class="btn ghost" id="fDone">Về trang chủ</button></div>';
       bindClose();
       $("#fDone").addEventListener("click", function () { closeSession(); go("home"); });
+      const fr = $("#fReady");
+      if (fr) fr.addEventListener("click", function () { confirmRemoveReady(ids, function () { fr.remove(); }); });
       const fq = $("#fQuiz");
       if (fq) fq.addEventListener("click", function () { startQuiz(Object.keys(missed), "Ôn từ vừa sai", { mixType: true }); });
     }
@@ -782,9 +805,12 @@
         }).join("<br>") + '</p>' : '<p class="muted">Tuyệt vời, không sai câu nào!</p>') +
         '</div><div class="s-foot stack">' +
         (wrongList.length ? '<button class="btn" id="again">Luyện lại các câu sai</button>' : '') +
+        (readyIds(list).length ? '<button class="btn good" id="fReady">✅ Xóa ' + readyIds(list).length + ' từ đã đúng 2 lần khỏi sổ từ sai…</button>' : '') +
         '<button class="btn ghost" id="fDone">Xong</button></div>';
       bindClose();
       $("#fDone").addEventListener("click", closeSession);
+      const fr = $("#fReady");
+      if (fr) fr.addEventListener("click", function () { confirmRemoveReady(list, function () { fr.remove(); }); });
       const ag = $("#again");
       if (ag) ag.addEventListener("click", function () { startQuiz(wrongList, title, { kind: opts.kind, mixType: opts.mixType }); });
     }
@@ -954,11 +980,6 @@
     Object.keys(b.wrong).forEach(function (id) {
       const x = out.wrong[id], y = b.wrong[id];
       if (!x || (y.last || 0) > (x.last || 0)) out.wrong[id] = y;
-    });
-    // Từ đã được sửa ở máy mới hơn thì bỏ khỏi sổ từ sai
-    Object.keys(out.wrong).forEach(function (id) {
-      const p = out.progress[id];
-      if (p && p.last > out.wrong[id].last && p.box >= 2) delete out.wrong[id];
     });
     Object.keys(b.days).forEach(function (k) {
       const x = out.days[k] || { learned: 0, reviewed: 0, right: 0, wrong: 0 };
