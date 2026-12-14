@@ -21,6 +21,8 @@
   const TOPIC_BY_ID = {};
   TOPICS.forEach(function (t) { TOPIC_BY_ID[t.id] = t; });
 
+  const APP_VERSION = "v6";   // đổi cùng lúc với VERSION trong sw.js
+
   // ---------------------------------------------------------------- Lưu trữ
   const KEY = "englishcard.v1";
   const DAY = 86400000;
@@ -602,6 +604,7 @@
     document.body.style.overflow = "hidden";
   }
   function closeSession() {
+    if (reloadPending) { location.reload(); return; }
     sess.hidden = true;
     sess.innerHTML = "";
     document.body.style.overflow = "";
@@ -1108,7 +1111,7 @@
         '<p class="muted" style="margin-bottom:0">Lưu ý: dữ liệu trong ứng dụng ở màn hình chính tách riêng với Safari. Nếu đã học trong Safari, hãy Xuất dữ liệu rồi Nhập lại trong ứng dụng.</p></div>') +
       '<h2>Khác</h2><div class="card-box stack">' +
         '<button class="btn plain" id="resetBtn" style="color:var(--bad)">Xóa toàn bộ tiến độ</button>' +
-        '<p class="small muted" style="margin:0;text-align:center">English Card · ' + WORDS.length + ' từ · ' + TOPICS.length + ' chủ đề<br>Dữ liệu từ vựng: “Tổng hợp 1000 từ vựng tiếng Anh A1 A2”</p>' +
+        '<p class="small muted" style="margin:0;text-align:center">English Card ' + APP_VERSION + ' · ' + WORDS.length + ' từ · ' + TOPICS.length + ' chủ đề<br>Dữ liệu từ vựng: “Tổng hợp 1000 từ vựng tiếng Anh A1 A2”</p>' +
       '</div>';
 
     $("#sNew").addEventListener("change", function (e) { st.dailyNew = Number(e.target.value); save(); });
@@ -1235,9 +1238,27 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden && sess.hidden) render(); });
   render();
 
+  // Tự cập nhật: kiểm tra bản mới khi mở app hoặc quay lại app, có bản mới thì tải lại trang
+  let reloadPending = false;
+  function reloadWhenIdle() {
+    if (sess.hidden) location.reload();
+    else reloadPending = true;   // đang học thì đợi đóng phiên học rồi mới tải lại
+  }
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    const hadController = !!navigator.serviceWorker.controller;
+    let refreshed = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (!hadController || refreshed) return;
+      refreshed = true;
+      toast("Đã có bản mới, đang cập nhật…");
+      setTimeout(reloadWhenIdle, 600);
+    });
     window.addEventListener("load", function () {
-      navigator.serviceWorker.register("sw.js").catch(function (e) { console.warn("SW", e); });
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (reg) {
+        document.addEventListener("visibilitychange", function () {
+          if (!document.hidden) reg.update().catch(function () {});
+        });
+      }).catch(function (e) { console.warn("SW", e); });
     });
   }
 
