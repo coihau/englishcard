@@ -835,7 +835,9 @@
       if (r >= rounds.length) return finish();
       const words = rounds[r];
       const left = shuffle(words.slice());
-      const right = shuffle(words.slice());
+      let right = shuffle(words.slice());
+      // Tránh trường hợp hai cột trùng thứ tự (quá dễ đoán)
+      for (let k = 0; k < 5 && words.length > 1 && right.join() === left.join(); k++) right = shuffle(words.slice());
       let pick = null, remaining = words.length, busy = false;
       sess.innerHTML = sessionHead(title, matched, total) +
         '<div class="s-body"><div class="q-prompt" style="margin-bottom:12px"><div class="sub">Lượt ' + (r + 1) + '/' + rounds.length +
