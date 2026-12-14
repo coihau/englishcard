@@ -1,5 +1,5 @@
 /* Service worker: lưu sẵn toàn bộ ứng dụng để dùng offline. Đổi VERSION mỗi khi cập nhật file. */
-const VERSION = "englishcard-v4";
+const VERSION = "englishcard-v5";
 const FILES = [
   "./", "index.html", "css/style.css", "js/app.js", "js/words.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"

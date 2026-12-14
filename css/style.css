@@ -265,6 +265,20 @@ h2 { font-size: 19px; margin: 22px 2px 10px; }
 .done .big { font-size: 64px; }
 .done h3 { font-size: 24px; margin: 8px 0; }
 
+/* Trò chơi ghép từ */
+.match { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mcol { display: grid; gap: 10px; align-content: start; }
+.mitem {
+  min-height: 64px; border-radius: 14px; border: 2px solid var(--line); background: var(--card);
+  padding: 8px 10px; font-size: 15px; line-height: 1.25; text-align: center; box-shadow: var(--shadow);
+  transition: background .15s, border-color .15s, opacity .3s, transform .1s;
+}
+.mitem.en { font-weight: 600; font-size: 16px; }
+.mitem.sel { border-color: var(--primary); background: var(--primary-soft); transform: scale(1.03); }
+.mitem.ok { border-color: var(--good); background: var(--good-soft); opacity: .45; }
+.mitem.bad { border-color: var(--bad); background: var(--bad-soft); animation: shake .35s; }
+@keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
 /* ---------- Cài đặt ---------- */
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .setting:last-child { border-bottom: 0; }
@@ -313,6 +327,8 @@ textarea.backup { width: 100%; min-height: 120px; border-radius: 12px; border: 1
   .face .word { font-size: 60px; }
   .options { grid-template-columns: 1fr 1fr; }
   .opt { min-height: 76px; }
+  .mitem { min-height: 80px; font-size: 18px; }
+  .mitem.en { font-size: 20px; }
 }
 @media (min-width: 1000px) {
   .view { max-width: 980px; }

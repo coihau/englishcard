@@ -348,6 +348,7 @@
           (avail ? "Đã đủ chỉ tiêu hôm nay · bấm để học thêm" : "Đã học hết chủ đề đã chọn"), nNew || "+", !avail, !due) +
         actionBtn("wrong", "❗", "Ôn từ sai", wr ? (readyIds().length ? readyIds().length + " từ đã đúng 2 lần, chờ bạn xác nhận xóa" : "Luyện lại các từ đã trả lời sai") : "Chưa có từ sai", wr, !wr) +
         actionBtn("quiz", "🎯", "Trắc nghiệm nhanh", "10 câu từ các từ đã học", "", learned < 4) +
+        actionBtn("match", "🧩", "Trò chơi ghép từ", learned >= 5 ? "Ghép nghĩa – từ, mỗi lượt 5 từ đã học" : "Học ít nhất 5 từ để chơi", "", learned < 5) +
       '</div>' +
       '<h2>Chủ đề đang học</h2>' +
       '<p class="muted small" style="margin:-4px 2px 10px">Chạm để chọn chủ đề cho phần “Học từ mới”. Không chọn = học lần lượt tất cả.</p>' +
@@ -362,6 +363,7 @@
           startCards(newIds(n), "Học từ mới", { write: S.settings.writeNew !== false });
         } else if (a === "wrong") startQuiz(wrongIds(), "Ôn từ sai", { mixType: true });
         else if (a === "quiz") startQuiz(learnedIds(), "Trắc nghiệm nhanh", { size: S.settings.quizSize });
+        else if (a === "match") startMatch(learnedIds(), "Ghép từ", { size: 20 });
       });
     });
     $$(".topic", $("#view")).forEach(function (b) {
@@ -520,6 +522,7 @@
       ["mc-vi", "🇻🇳 → 🇬🇧", "Nhìn nghĩa, chọn từ tiếng Anh"],
       ["listen", "🎧 Nghe", "Nghe phát âm, chọn nghĩa"],
       ["type", "⌨️ Viết", "Nhìn nghĩa, gõ từ tiếng Anh"],
+      ["match", "🧩 Ghép", "Trò chơi ghép nghĩa – từ (5 từ/lượt)"],
       ["cards", "🃏 Thẻ", "Lật thẻ tự đánh giá"]
     ];
     $("#view").innerHTML =
@@ -544,12 +547,13 @@
     $$("[data-ty]").forEach(function (c) { c.addEventListener("click", function () { P.type = c.dataset.ty; renderPractice(); }); });
     $$("[data-n]").forEach(function (c) { c.addEventListener("click", function () { P.size = Number(c.dataset.n); renderPractice(); }); });
     const ids = practiceIds();
-    const ok = ids.length >= (P.type === "cards" || P.type === "type" ? 1 : 1);
+    const ok = ids.length >= (P.type === "match" ? 2 : 1);
     $("#pgo").disabled = !ok;
     $("#pnote").textContent = ok ? "Có " + ids.length + " từ trong nguồn đã chọn." : "Chưa có từ nào trong nguồn này. Hãy học vài từ mới trước nhé!";
     $("#pgo").addEventListener("click", function () {
       const pool = shuffle(ids.slice()).slice(0, P.size);
       if (P.type === "cards") startCards(pool, "Luyện thẻ", { practice: true });
+      else if (P.type === "match") startMatch(ids, "Ghép từ", { size: P.size });
       else if (P.type === "type") startQuiz(pool, "Luyện viết", { kind: "type" });
       else startQuiz(pool, "Trắc nghiệm", { kind: P.type });
     });
@@ -797,6 +801,117 @@
       L.style.opacity = R.style.opacity = 0;
     });
     el.addEventListener("click", function () { if (!moved) onTap(); moved = false; });
+  }
+
+  // ---------------------------------------------------------------- Trò chơi ghép từ
+  // Mỗi lượt 5 từ: cột trái tiếng Việt, cột phải tiếng Anh. Chọn bên trái rồi bên phải.
+  // Ghép sai thì phải chọn lại; từ bị ghép sai lần đầu được tính là sai.
+  function startMatch(ids, title, opts) {
+    opts = opts || {};
+    const PER = 5;
+    // Bỏ các từ trùng nghĩa hoặc trùng chữ để không gây nhầm lẫn
+    const seen = {};
+    const pool = shuffle(ids.slice()).filter(function (id) {
+      const w = BY_ID[id];
+      const k1 = "v:" + norm(w.vi), k2 = "e:" + norm(w.en);
+      if (seen[k1] || seen[k2]) return false;
+      seen[k1] = seen[k2] = 1;
+      return true;
+    }).slice(0, opts.size || 20);
+    if (pool.length < 2) { toast("Cần ít nhất 2 từ để chơi"); return; }
+    const rounds = [];
+    for (let i = 0; i < pool.length; i += PER) rounds.push(pool.slice(i, i + PER));
+    const total = pool.length;
+    let r = 0, matched = 0, mistakes = 0;
+    const wrongSet = {};
+    const t0 = Date.now();
+    openSession();
+    playRound();
+
+    function playRound() {
+      if (r >= rounds.length) return finish();
+      const words = rounds[r];
+      const left = shuffle(words.slice());
+      const right = shuffle(words.slice());
+      let pick = null, remaining = words.length, busy = false;
+      sess.innerHTML = sessionHead(title, matched, total) +
+        '<div class="s-body"><div class="q-prompt" style="margin-bottom:12px"><div class="sub">Lượt ' + (r + 1) + '/' + rounds.length +
+        ' · Chọn nghĩa bên trái, rồi chọn từ đúng bên phải</div></div>' +
+        '<div class="match">' +
+          '<div class="mcol">' + left.map(function (id) {
+            return '<button class="mitem vi" data-id="' + id + '">' + esc(BY_ID[id].vi) + '</button>';
+          }).join("") + '</div>' +
+          '<div class="mcol">' + right.map(function (id) {
+            return '<button class="mitem en" data-id="' + id + '">' + esc(BY_ID[id].en) + '</button>';
+          }).join("") + '</div>' +
+        '</div><div class="feedback" id="mfb"></div></div>';
+      bindClose();
+      $$(".mitem.vi", sess).forEach(function (b) {
+        b.addEventListener("click", function () {
+          if (busy || b.disabled) return;
+          $$(".mitem.vi", sess).forEach(function (x) { x.classList.toggle("sel", x === b); });
+          pick = b.dataset.id;
+        });
+      });
+      $$(".mitem.en", sess).forEach(function (b) {
+        b.addEventListener("click", function () {
+          if (busy || b.disabled) return;
+          if (!pick) {
+            $("#mfb").innerHTML = '<span class="muted">Hãy chọn nghĩa tiếng Việt bên trái trước 👈</span>';
+            return;
+          }
+          const lb = $('.mitem.vi[data-id="' + pick + '"]', sess);
+          const id = pick;
+          if (b.dataset.id === id) {
+            speak(BY_ID[id].en);
+            lb.classList.toggle("sel", false);
+            lb.classList.add("ok"); b.classList.add("ok");
+            lb.disabled = true; b.disabled = true;
+            if (!wrongSet[id]) grade(id, true, "practice");
+            matched++; remaining--; pick = null;
+            $(".s-head .progress > i", sess).style.width = (matched / total * 100) + "%";
+            $(".s-head .count", sess).textContent = matched + "/" + total;
+            $("#mfb").innerHTML = '<b style="color:var(--good)">' + esc(BY_ID[id].en) + '</b> = ' + esc(BY_ID[id].vi);
+            if (!remaining) {
+              busy = true;
+              setTimeout(function () { r++; playRound(); }, 700);
+            }
+          } else {
+            mistakes++;
+            vibrate(40);
+            if (!wrongSet[id]) { wrongSet[id] = true; grade(id, false, "practice"); }
+            lb.classList.add("bad"); b.classList.add("bad");
+            busy = true;
+            $("#mfb").innerHTML = '<b style="color:var(--bad)">Chưa đúng, chọn lại nhé!</b>';
+            setTimeout(function () {
+              lb.classList.toggle("bad", false); lb.classList.toggle("sel", false);
+              b.classList.toggle("bad", false);
+              pick = null; busy = false;
+            }, 600);
+          }
+        });
+      });
+    }
+    function finish() {
+      const secs = Math.round((Date.now() - t0) / 1000);
+      const wl = Object.keys(wrongSet);
+      sess.innerHTML = sessionHead(title, total, total) +
+        '<div class="s-body done"><div class="big">' + (mistakes ? "💪" : "🏆") + '</div>' +
+        '<h3>Ghép xong ' + total + ' từ</h3><p class="muted">' + rounds.length + ' lượt · sai ' + mistakes + ' lần · ' +
+        Math.floor(secs / 60) + ' phút ' + (secs % 60) + ' giây</p>' +
+        (wl.length ? '<p class="muted">Từ ghép sai (đã ghi vào sổ từ sai):</p><p>' + wl.map(function (id) {
+          return '<b>' + esc(BY_ID[id].en) + '</b> – ' + esc(BY_ID[id].vi);
+        }).join("<br>") + '</p>' : '<p class="muted">Không ghép sai lần nào!</p>') +
+        '</div><div class="s-foot stack">' +
+        '<button class="btn" id="mAgain">🧩 Chơi tiếp lượt mới</button>' +
+        (wl.length > 1 ? '<button class="btn ghost" id="mWrong">Ghép lại các từ sai</button>' : '') +
+        '<button class="btn ghost" id="fDone">Xong</button></div>';
+      bindClose();
+      $("#fDone").addEventListener("click", closeSession);
+      $("#mAgain").addEventListener("click", function () { startMatch(ids, title, opts); });
+      const mw = $("#mWrong");
+      if (mw) mw.addEventListener("click", function () { startMatch(wl, title, { size: wl.length }); });
+    }
   }
 
   // ---------------------------------------------------------------- Trắc nghiệm & viết
