@@ -133,32 +133,74 @@
   function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms); }
 
   // ---------------------------------------------------------------- Phát âm
+  // Lưu ý iPhone/iPad (Safari):
+  // - Giọng đọc được nạp chậm, phải đợi sự kiện voiceschanged.
+  // - Âm thanh đầu tiên phải được phát trong một lần chạm của người dùng ("mở khóa").
+  // - Gọi cancel() rồi speak() ngay lập tức có thể làm mất câu nói, nên chỉ cancel khi đang đọc.
+  // - Có nhiều giọng "vui" (Albert, Bells, Zarvox...) nghe rất lạ hoặc gần như im lặng: loại bỏ.
+  const HAS_TTS = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
+  const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|ralph|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i;
   let voices = [];
+  let ttsUnlocked = false;
+  const keepAlive = [];   // giữ tham chiếu để Safari không thu hồi câu đang đọc
   function loadVoices() {
-    if (!("speechSynthesis" in window)) return;
+    if (!HAS_TTS) return;
     voices = speechSynthesis.getVoices().filter(function (v) { return /^en[-_]/i.test(v.lang); });
   }
-  if ("speechSynthesis" in window) {
+  if (HAS_TTS) {
     loadVoices();
-    speechSynthesis.onvoiceschanged = loadVoices;
+    if (speechSynthesis.addEventListener) speechSynthesis.addEventListener("voiceschanged", loadVoices);
+    else speechSynthesis.onvoiceschanged = loadVoices;
+    // Mở khóa âm thanh ở lần chạm đầu tiên
+    const unlock = function () {
+      if (ttsUnlocked) return;
+      ttsUnlocked = true;
+      try {
+        const u = new SpeechSynthesisUtterance(" ");
+        u.volume = 0;
+        speechSynthesis.speak(u);
+      } catch (e) { /* bỏ qua */ }
+      document.removeEventListener("touchend", unlock, true);
+      document.removeEventListener("click", unlock, true);
+    };
+    document.addEventListener("touchend", unlock, true);
+    document.addEventListener("click", unlock, true);
+    // Quay lại app sau khi khóa màn hình: Safari có thể kẹt ở trạng thái tạm dừng
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) { try { speechSynthesis.cancel(); } catch (e) { /* bỏ qua */ } }
+    });
   }
   function pickVoice() {
+    if (!voices.length) loadVoices();
     const want = S.settings.accent.toLowerCase();
-    const same = voices.filter(function (v) { return v.lang.replace("_", "-").toLowerCase() === want; });
-    const pool = same.length ? same : voices;
-    // Ưu tiên giọng chất lượng cao của iOS
-    return pool.find(function (v) { return /enhanced|premium|samantha|daniel|karen/i.test(v.name); }) || pool[0] || null;
+    const good = voices.filter(function (v) { return !NOVELTY.test(v.name); });
+    const same = good.filter(function (v) { return v.lang.replace("_", "-").toLowerCase() === want; });
+    const pool = same.length ? same : good;
+    return pool.find(function (v) { return /premium|enhanced/i.test(v.name); }) ||
+      pool.find(function (v) { return /samantha|daniel|karen|moira|serena|arthur|martha|nicky|aaron/i.test(v.name); }) ||
+      pool.find(function (v) { return v.default; }) ||
+      pool.find(function (v) { return v.localService; }) || pool[0] || null;
   }
   function speak(text) {
-    if (!("speechSynthesis" in window) || !text) return;
+    if (!HAS_TTS || !text) return;
+    const clean = String(text).replace(/\.\.\./g, " ").replace(/\s*\/\s*/g, ", ").replace(/[()]/g, " ");
+    const u = new SpeechSynthesisUtterance(clean);
+    const v = pickVoice();
+    if (v) u.voice = v;
+    u.lang = v ? v.lang : S.settings.accent;
+    u.rate = Number(S.settings.rate) || 0.9;
+    u.volume = 1;
+    keepAlive.push(u);
+    if (keepAlive.length > 5) keepAlive.shift();
     try {
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text.replace(/\.\.\./g, " "));
-      const v = pickVoice();
-      if (v) u.voice = v;
-      u.lang = v ? v.lang : S.settings.accent;
-      u.rate = Number(S.settings.rate) || 0.9;
-      speechSynthesis.speak(u);
+      speechSynthesis.resume();
+      if (speechSynthesis.speaking || speechSynthesis.pending) {
+        speechSynthesis.cancel();
+        // Safari bỏ qua câu nói được gọi ngay sau cancel(), nên đợi một chút
+        setTimeout(function () { speechSynthesis.speak(u); }, 80);
+      } else {
+        speechSynthesis.speak(u);
+      }
     } catch (e) { /* bỏ qua */ }
   }
 
@@ -559,7 +601,7 @@
     sess.hidden = true;
     sess.innerHTML = "";
     document.body.style.overflow = "";
-    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    if (HAS_TTS) speechSynthesis.cancel();
     render();
   }
   function sessionHead(title, done, total) {
@@ -773,7 +815,7 @@
       const id = list[i];
       let kind = opts.kind || "mc-en";
       if (opts.mixType) kind = ["mc-en", "mc-vi", "type", "listen"][i % 4];
-      if (kind === "listen" && !("speechSynthesis" in window)) kind = "mc-en";
+      if (kind === "listen" && !(HAS_TTS)) kind = "mc-en";
       if (kind === "type") askType(id); else askChoice(id, kind);
     }
     function after(id, ok) {
